@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>수박게임</title>
+<style>
+body{margin:0;background:#f2f2f2;font-family:sans-serif;text-align:center}
+h2{margin:10px}
+#score,#best{font-size:20px}
+canvas{max-width:100vw}
+</style>
+</head>
+<body>
+<h2>수박게임 (8단계)</h2>
+<div id="score">점수: 0</div>
+<div id="best">최고기록: 0</div>
+
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+<script>
+const {Engine,Render,Runner,World,Bodies,Events,Body}=Matter;
+
+const fruits=[
+["🍒",18],["🍓",24],["🥝",30],["🍇",36],
+["🍑",45],["🍍",55],["🍉",70],["🍉",90]
+];
+
+let score=0;
+let best=Number(localStorage.getItem("watermelon_best")||0);
+document.getElementById("best").textContent="최고기록: "+best;
+
+const engine=Engine.create();
+const world=engine.world;
+
+const width=Math.min(innerWidth,420);
+const height=650;
+
+const render=Render.create({
+element:document.body,
+engine,
+options:{width,height,wireframes:false,background:"#ffffff"}
+});
+
+Render.run(render);
+Runner.run(Runner.create(),engine);
+
+World.add(world,[
+Bodies.rectangle(width/2,height+20,width,40,{isStatic:true}),
+Bodies.rectangle(-20,height/2,40,height,{isStatic:true}),
+Bodies.rectangle(width+20,height/2,40,height,{isStatic:true})
+]);
+
+function updateScore(v){
+score+=v;
+document.getElementById("score").textContent="점수: "+score;
+if(score>best){
+best=score;
+localStorage.setItem("watermelon_best",best);
+document.getElementById("best").textContent="최고기록: "+best;
+}
+}
+
+function spawn(level,x){
+const r=fruits[level][1];
+const body=Bodies.circle(x||width/2,60,r,{
+restitution:0.2,
+render:{fillStyle:"#ffd966"}
+});
+body.level=level;
+body.labelFruit=fruits[level][0];
+World.add(world,body);
+return body;
+}
+
+let nextLevel=0;
+spawn(nextLevel,width/2);
+
+function dropFruit(x){
+spawn(nextLevel,x);
+nextLevel=Math.floor(Math.random()*3);
+}
+
+render.canvas.addEventListener("pointerdown",e=>{
+const rect=render.canvas.getBoundingClientRect();
+dropFruit(e.clientX-rect.left);
+});
+
+Events.on(render,"afterRender",()=>{
+const ctx=render.context;
+world.bodies.forEach(b=>{
+if(b.level===undefined) return;
+ctx.font=(b.circleRadius*1.2)+"px serif";
+ctx.textAlign="center";
+ctx.textBaseline="middle";
+ctx.fillText(b.labelFruit,b.position.x,b.position.y);
+});
+});
+
+Events.on(engine,"collisionStart",e=>{
+e.pairs.forEach(pair=>{
+const a=pair.bodyA,b=pair.bodyB;
+if(a.level===undefined||b.level===undefined) return;
+if(a.level!==b.level) return;
+
+const lvl=a.level;
+if(a.removed||b.removed) return;
+a.removed=b.removed=true;
+
+const x=(a.position.x+b.position.x)/2;
+const y=(a.position.y+b.position.y)/2;
+
+World.remove(world,a);
+World.remove(world,b);
+
+if(lvl<7){
+const n=spawn(lvl+1,x);
+Body.setPosition(n,{x,y});
+}
+updateScore((lvl+1)*10);
+});
+});
+
+setInterval(()=>{
+const danger=world.bodies.some(
+b=>b.level!==undefined && b.position.y<80 && b.speed<0.5
+);
+if(danger){
+alert("게임 오버! 점수: "+score);
+location.reload();
+}
+},2000);
+</script>
+</body>
+</html>
